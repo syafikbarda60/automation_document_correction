@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koreksi Laprak</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #677085; --line: #e2e5eb;
+    --accent: #2f6fed; --good: #1f8a4c; --warn: #b7791f; --bad: #c53030; --hover: #f0f3f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #13161c; --card: #1b1f27; --text: #e6e9ef; --muted: #98a1b3; --line: #2c323d;
+      --accent: #6b9bff; --good: #4cc282; --warn: #e0b04f; --bad: #f07272; --hover: #222833;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px; background: var(--card); padding: 32px 16px;
+    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--hover); }
+  .drop b { color: var(--accent); }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+  .bar .spacer { flex: 1; }
+  label { color: var(--muted); }
+  input[type=number] {
+    width: 64px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--card); color: var(--text); font: inherit;
+  }
+  button {
+    padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card);
+    color: var(--text); font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .table { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: var(--hover); }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .file { word-break: break-all; }
+  .nilai { font-weight: 700; font-size: 17px; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .muted { color: var(--muted); }
+  .detail td { background: var(--bg); padding: 16px 20px; }
+  .detail h3 { font-size: 14px; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 24px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  .pot { width: 100%; font-size: 14px; }
+  .pot td { padding: 4px 0; border: 0; }
+  .pot tr.total td { border-top: 1px solid var(--line); font-weight: 700; padding-top: 8px; }
+  ol { margin: 0; padding-left: 20px; font-size: 14px; }
+  ol li { margin-bottom: 6px; }
+  ol li.hint { list-style: none; margin: -2px 0 12px -20px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--card); color: var(--muted); }
+  .tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--hover); color: var(--muted); margin-right: 4px; }
+  .empty { padding: 32px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Koreksi Laprak</h1>
+  <p class="sub">Seret file laporan (.docx) ke sini. Semua dicek di laptop ini, tidak ada yang diunggah ke internet.</p>
+
+  <div class="drop" id="drop">
+    <div><b>Klik untuk pilih file</b> atau seret file .docx ke sini</div>
+    <div class="muted" style="font-size:13px;margin-top:4px">Bisa banyak file sekaligus</div>
+    <input type="file" id="pick" accept=".docx" multiple hidden>
+  </div>
+
+  <div class="bar">
+    <label>Revisi default untuk file baru: <input type="number" id="rev" min="0" value="0"></label>
+    <span class="muted" style="font-size:13px">(nama file berisi "rev2" otomatis jadi revisi 2)</span>
+    <span class="spacer"></span>
+    <span id="stat" class="muted"></span>
+    <button id="csv" disabled>Unduh rekap CSV</button>
+    <button id="clear" disabled>Hapus semua</button>
+  </div>
+
+  <div class="table">
+    <table>
+      <thead><tr><th>File</th><th class="num">Revisi ke-</th><th class="num">Kesalahan</th><th class="num">Nilai</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = n => Number(n).toLocaleString("id-ID", {maximumFractionDigits: 2});
+const rows = [];
+
+function addFiles(list) {
+  for (const f of list) {
+    if (!f.name.toLowerCase().endsWith(".docx")) continue;
+    const r = {file: f, revisi: null, data: null, err: null, open: false, busy: true};
+    rows.push(r);
+    cek(r);
+  }
+  render();
+}
+
+async function cek(r) {
+  r.busy = true; render();
+  const q = new URLSearchParams({nama: r.file.name, default: $("#rev").value || 0});
+  if (r.revisi !== null) q.set("revisi", r.revisi);
+  try {
+    const res = await fetch("/cek?" + q, {method: "POST", body: r.file});
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || res.statusText);
+    r.data = j; r.revisi = j.revisi; r.err = null;
+  } catch (e) {
+    r.err = e.message === "Failed to fetch" ? "Server mati. Jalankan lagi app.py" : e.message; r.data = null;
+  }
+  r.busy = false; render();
+}
+
+const cls = (n, max) => n >= max * .85 ? "good" : n >= max * .7 ? "warn" : "bad";
+
+function detail(d) {
+  const pot = d.aturan.filter(a => a.jumlah);
+  const total = pot.reduce((s, a) => s + a.potongan, 0) + d.potongan_revisi;
+  const groups = {};
+  const hint = {};
+  d.kesalahan.forEach(k => { (groups[k.aturan] ||= []).push(k.pesan); hint[k.aturan] = k.revisi; });
+  return `<div class="grid">
+    <div><h3>Rincian nilai</h3><table class="pot">
+      <tr><td>Nilai awal</td><td class="num">${fmt(d.nilai_awal)}</td></tr>
+      ${pot.map(a => `<tr><td>${esc(a.nama)} <span class="muted">(${a.jumlah}x)</span></td><td class="num bad">−${fmt(a.potongan)}</td></tr>`).join("")}
+      ${d.potongan_revisi ? `<tr><td>Revisi ke-${d.revisi}</td><td class="num bad">−${fmt(d.potongan_revisi)}</td></tr>` : ""}
+      <tr class="total"><td>Nilai akhir</td><td class="num ${cls(d.nilai, d.nilai_awal)}">${fmt(d.nilai)}</td></tr>
+    </table>
+    <p class="muted" style="font-size:13px">Total potongan: ${fmt(total)}</p></div>
+    <div><h3>Daftar kesalahan (${d.kesalahan.length})</h3>${d.kesalahan.length ? `<ol>${
+      Object.entries(groups).map(([a, ms]) => ms.map(m => `<li><span class="tag">${esc(a)}</span>${esc(m)}</li>`).join("")
+        + (hint[a] ? `<li class="hint">✏️ <b>Cara revisi:</b> ${esc(hint[a])}</li>` : "")).join("")
+    }</ol>` : `<p class="good">Tidak ada kesalahan format. Mantap!</p>`}</div>
+  </div>`;
+}
+
+function render() {
+  const tb = $("#tbody");
+  if (!rows.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Belum ada file.</td></tr>`; }
+  else tb.innerHTML = rows.map((r, i) => {
+    const d = r.data;
+    const status = r.busy ? `<span class="muted">Mengecek…</span>` : r.err ? `<span class="bad">${esc(r.err)}</span>` : "";
+    return `<tr class="row" data-i="${i}">
+      <td class="file">${r.open ? "▾" : "▸"} ${esc(r.file.name)} ${status}</td>
+      <td class="num"><input type="number" min="0" value="${r.revisi ?? ""}" data-rev="${i}" ${r.busy ? "disabled" : ""}></td>
+      <td class="num">${d ? d.kesalahan.length : "–"}</td>
+      <td class="num nilai ${d ? cls(d.nilai, d.nilai_awal) : ""}">${d ? fmt(d.nilai) : "–"}</td>
+      <td class="num">${d ? `<button data-dl="${i}" title="Laporan dengan komentar di bagian yang salah">Unduh .docx</button>` : ""}
+        <button data-rm="${i}" title="Hapus dari daftar">✕</button></td>
+    </tr>${r.open && d ? `<tr class="detail"><td colspan="5">${detail(d)}</td></tr>` : ""}`;
+  }).join("");
+  const done = rows.filter(r => r.data);
+  $("#stat").textContent = done.length ? `${done.length} file · rata-rata ${fmt(done.reduce((s, r) => s + r.data.nilai, 0) / done.length)}` : "";
+  $("#csv").disabled = !done.length;
+  $("#clear").disabled = !rows.length;
+}
+
+function download(name, blob) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("#tbody").addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.dl) {
+    const r = rows[t.dataset.dl];
+    const bytes = Uint8Array.from(atob(r.data.docx), c => c.charCodeAt(0));
+    download(r.file.name.replace(/\.docx$/i, "") + "_dikoreksi.docx",
+      new Blob([bytes], {type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+  } else if (t.dataset.rm) { rows.splice(t.dataset.rm, 1); render(); }
+  else if (t.tagName !== "INPUT") {
+    const tr = t.closest("tr.row");
+    if (tr) { rows[tr.dataset.i].open = !rows[tr.dataset.i].open; render(); }
+  }
+});
+$("#tbody").addEventListener("change", e => {
+  const i = e.target.dataset.rev;
+  if (i !== undefined) { rows[i].revisi = Math.max(0, parseInt(e.target.value) || 0); cek(rows[i]); }
+});
+
+$("#csv").onclick = () => {
+  const done = rows.filter(r => r.data);
+  const head = ["file", "revisi", ...done[0].data.aturan.map(a => a.nama), "jumlah kesalahan", "nilai"];
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [head, ...done.map(r => [r.file.name, r.revisi, ...r.data.aturan.map(a => a.jumlah), r.data.kesalahan.length, String(r.data.nilai).replace(".", ",")])]
+    .map(l => l.map(q).join(";"));  // ';' + koma desimal: rapi di Excel locale Indonesia
+  download("rekap_nilai.csv", new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv"}));
+};
+$("#clear").onclick = () => { rows.length = 0; render(); };
+
+const drop = $("#drop");
+drop.onclick = () => $("#pick").click();
+$("#pick").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+render();
+</script>
+</body>
+</html>
